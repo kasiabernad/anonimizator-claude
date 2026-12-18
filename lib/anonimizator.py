@@ -1,6 +1,6 @@
 """Anonimizator dokumentów dla Claude Code: lokalnie, na silniku polanon.
 
-Serwer MCP dla aplikacji na komputer (Claude Desktop, ChatGPT, Codex...) jest w serwer_mcp.py.
+Tryb dla czatów w przeglądarce (ChatGPT, Gemini...) jest w czat.py.
 Zasada: wszystko, co ten program wypisuje, czyta też Claude. Dlatego na ekran trafiają
 tylko ścieżki, liczby i nazwy tokenów, nigdy prawdziwe dane. Oryginały, klucze i raporty
 leżą w folderze bazowym (domyślnie ~/Anonimizator), którego Claude nie może czytać.
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import polanon
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")  # konsola Windows domyślnie nie zna polskich znaków
 
 TEKSTOWE = {".txt", ".md", ".csv", ".tsv", ".json", ".log", ".html"}
 DOKUMENTY = {".docx", ".xlsx", ".pdf"}
@@ -71,13 +73,9 @@ def wyjscie_projektu() -> Path:
     return Path(os.environ.get("ANONIMIZATOR_WYNIKI", "zanonimizowane")).resolve()
 
 
-class BladAnonimizatora(Exception):
-    pass
-
-
 def blad(komunikat: str) -> None:
-    # Wyjątek, nie print: serwer MCP rozmawia przez stdout i nie może tam nic wypisywać.
-    raise BladAnonimizatora(komunikat)
+    print(f"BŁĄD: {komunikat}")
+    sys.exit(1)
 
 
 def wzglednie(p: Path) -> str:
@@ -355,8 +353,6 @@ def odanonimizuj(plik_arg: str, sesja: str | None, otworz: bool) -> None:
 
 
 def main() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")  # konsola Windows domyślnie nie zna polskich znaków
     a = argparse.ArgumentParser(prog="anonimizator")
     pod = a.add_subparsers(dest="polecenie", required=True)
     an = pod.add_parser("anonimizuj")
@@ -366,14 +362,10 @@ def main() -> None:
     od.add_argument("--sesja")
     od.add_argument("--otworz", action="store_true")
     arg = a.parse_args()
-    try:
-        if arg.polecenie == "anonimizuj":
-            anonimizuj(arg.pliki)
-        else:
-            odanonimizuj(arg.plik, arg.sesja, arg.otworz)
-    except BladAnonimizatora as e:
-        print(f"BŁĄD: {e}")
-        sys.exit(1)
+    if arg.polecenie == "anonimizuj":
+        anonimizuj(arg.pliki)
+    else:
+        odanonimizuj(arg.plik, arg.sesja, arg.otworz)
 
 
 if __name__ == "__main__":

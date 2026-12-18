@@ -162,75 +162,61 @@ def main() -> None:
               {"command": f"cat {git_bash}/Anonimizator/.klucze/a.json"}, domyslna)
         straz("Windows: blokuje dir /s po dysku C:", 2, "PowerShell", {"command": "cmd /c dir /s C:\\"}, domyslna)
 
-    print("== serwer MCP (Claude Desktop, ChatGPT, Codex...)")
-    if os.environ.get("TEST_MCP_UV"):
-        polecenie = ["uv", "run", "--directory", str(REPO), "lib/serwer_mcp.py"]  # jak Claude Desktop
-    else:
-        polecenie = [py, str(REPO / "lib" / "serwer_mcp.py")]
-    em = dict(env, ANONIMIZATOR_NIE_OTWIERAJ="1")
-    serwer = subprocess.Popen(polecenie, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, env=em, text=True, encoding="utf-8")
-    numer = [0]
+    print("== tryb dla czatów (ChatGPT, Gemini...)")
+    schowek = tmp / "schowek.txt"
+    ec = dict(env, ANONIMIZATOR_SCHOWEK_PLIK=str(schowek), ANONIMIZATOR_NIE_OTWIERAJ="1",
+              ANONIMIZATOR_BEZ_PAUZY="1")
 
-    def rpc(metoda: str, parametry: dict | None = None, powiadomienie: bool = False):
-        wiad = {"jsonrpc": "2.0", "method": metoda, "params": parametry or {}}
-        if not powiadomienie:
-            numer[0] += 1
-            wiad["id"] = numer[0]
-        serwer.stdin.write(json.dumps(wiad) + "\n")
-        serwer.stdin.flush()
-        if powiadomienie:
-            return None
-        while True:
-            linia = serwer.stdout.readline()
-            if not linia:
-                raise RuntimeError("serwer MCP się zamknął")
-            odp = json.loads(linia)
-            if odp.get("id") == numer[0]:
-                return odp
+    def czat(*argumenty: str):
+        if WINDOWS:
+            bat = REPO / ("Anonimizuj.bat" if argumenty[0] == "anonimizuj" else "Odanonimizuj.bat")
+            polecenie = ["cmd", "/c", str(bat), *argumenty[1:]]
+        else:
+            nazwa = "Anonimizuj.command" if argumenty[0] == "anonimizuj" else "Odanonimizuj.command"
+            polecenie = [BASH, str(REPO / nazwa), *argumenty[1:]]
+        return subprocess.run(polecenie, cwd=tmp, env=ec, input="", capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=600)
 
-    def narzedzie(nazwa: str, argumenty: dict | None = None) -> str:
-        odp = rpc("tools/call", {"name": nazwa, "arguments": argumenty or {}})
-        return "".join(c.get("text", "") for c in odp["result"]["content"])
+    w = czat("anonimizuj")
+    ok(w.returncode == 0 and "pusty" in w.stdout, f"pusty folder: podpowiedź (kod {w.returncode})")
+    for nazwa in ("notatka.txt", "notatka.docx"):
+        shutil.copy(REPO / "tests/dane" / nazwa, baza / "do-anonimizacji" / nazwa)
+    w = czat("anonimizuj")
+    ok(w.returncode == 0, f"Anonimizuj zakończone kodem 0 (jest {w.returncode})")
+    if w.returncode != 0:
+        print(w.stdout, w.stderr)
+    wklejka = schowek.read_text(encoding="utf-8") if schowek.exists() else ""
+    ok("<OSOBA_1" in wklejka and "tokenami" in wklejka, "w schowku tekst z tokenami i instrukcją dla czatu")
+    ok("[dokument-1.docx]" in wklejka and "[dokument-2.txt]" in wklejka, "w schowku oba dokumenty")
+    ok(not any(d in wklejka for d in dane), "w schowku nie ma prawdziwych danych")
+    ok(any((baza / "zanonimizowane").rglob("DO-WKLEJENIA.txt")), "plik DO-WKLEJENIA.txt zapisany")
+    ok(not any((baza / "do-anonimizacji").iterdir()), "czat: oryginały przeniesione")
 
-    try:
-        odp = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                 "clientInfo": {"name": "testy", "version": "1"}})
-        ok("anonimizuj_dokumenty" in odp["result"].get("instructions", ""), "serwer startuje z instrukcją")
-        rpc("notifications/initialized", powiadomienie=True)
-        nazwy = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
-        ok(nazwy == {"otworz_folder_na_dokumenty", "anonimizuj_dokumenty", "zapisz_z_prawdziwymi_danymi"},
-           f"trzy narzędzia ({', '.join(sorted(nazwy))})")
-        ok("pusty" in narzedzie("anonimizuj_dokumenty"), "pusty folder: prośba o wrzucenie plików")
-        ok("Otworzyłem folder" in narzedzie("otworz_folder_na_dokumenty"), "otwieranie folderu")
-        for nazwa in ("notatka.txt", "notatka.docx"):
-            shutil.copy(REPO / "tests/dane" / nazwa, baza / "do-anonimizacji" / f"Kowalczyk {nazwa}")
-        tekst = narzedzie("anonimizuj_dokumenty")
-        ok("<OSOBA_1" in tekst and "=== dokument-1.docx ===" in tekst and "=== dokument-2.txt ===" in tekst,
-           "zwraca treść obu dokumentów z tokenami")
-        ok(not any(d in tekst for d in dane), "model nie dostaje prawdziwych danych")
-        ok(not any((baza / "do-anonimizacji").iterdir()), "oryginały przeniesione z folderu")
-        for fmt in ("docx", "md"):
-            wynik = narzedzie("zapisz_z_prawdziwymi_danymi", {
-                "tekst": "# Odpowiedź\nDroga <OSOBA_1:wołacz>,\nfaktura na NIP <NIP_1>.",
-                "nazwa_pliku": "odpowiedz <OSOBA_1>", "format": fmt})
-            ok("Zapisano" in wynik and not any(d in wynik for d in dane),
-               f"zapis {fmt}: zwraca tylko ścieżkę, bez danych")
-        gotowe = baza / "gotowe"
-        md = next(gotowe.rglob("odpowiedz.md"), None)
-        ok(md is not None and "Droga Anno Kowalczyk" in md.read_text(encoding="utf-8"),
-           "plik .md z prawdziwymi danymi (nazwa bez tokenu)")
-        dx = next(gotowe.rglob("odpowiedz.docx"), None)
-        w = subprocess.run([py, "-c", "import docx,sys; print(chr(10).join(p.text for p in docx.Document(sys.argv[1]).paragraphs))",
-                            str(dx)], capture_output=True, text=True, encoding="utf-8", env=env) if dx else None
-        ok(w is not None and "Droga Anno Kowalczyk" in w.stdout and "1234563218" in w.stdout,
-           "plik .docx z prawdziwymi danymi")
-    finally:
-        serwer.stdin.close()
-        try:
-            serwer.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            serwer.kill()
+    schowek.write_text("Szanowna Pani <OSOBA_1:wołacz>,\nfaktura na NIP <NIP_1>.", encoding="utf-8")
+    w = czat("odanonimizuj")
+    przywrocone = schowek.read_text(encoding="utf-8")
+    ok(w.returncode == 0 and "Szanowna Pani Anno Kowalczyk" in przywrocone and "1234563218" in przywrocone,
+       f"Odanonimizuj przywraca odpowiedź ze schowka (kod {w.returncode})")
+    ok(any((baza / "odanonimizowane").rglob("odpowiedz-*.txt")), "przywrócona odpowiedź zapisana w pliku")
+
+    subprocess.run([py, "-c", "import docx; d=docx.Document(); "
+                    "d.add_paragraph('Dziękuję <OSOBA_1:celownik>.'); d.save('pismo.docx')"],
+                   cwd=baza / "do-odanonimizowania", env=env, check=True)
+    w = czat("odanonimizuj")
+    ok(w.returncode == 0 and not (baza / "do-odanonimizowania" / "pismo.docx").exists(),
+       f"Odanonimizuj bierze .docx z do-odanonimizowania (kod {w.returncode})")
+    ok(any((baza / "odanonimizowane").rglob("pismo.docx")), "przywrócony .docx zapisany")
+
+    schowek.write_text("zwykły tekst bez tokenów", encoding="utf-8")
+    w = czat("odanonimizuj")
+    ok(w.returncode == 1 and "nie ma tokenów" in w.stdout, "schowek bez tokenów: podpowiedź")
+
+    if WINDOWS and not os.environ.get("TEST_BEZ_SCHOWKA"):
+        w = subprocess.run([py, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import czat; "
+                            "czat.do_schowka('Zażółć <OSOBA_1>'); print(czat.ze_schowka())",
+                            str(REPO / "lib")], capture_output=True, text=True, encoding="utf-8",
+                           env=dict(env, ANONIMIZATOR_DIR=posix(baza)))
+        ok("Zażółć <OSOBA_1>" in w.stdout, "Windows: prawdziwy schowek z polskimi znakami")
 
     print("== przygotowanie folderów")
     nowa = tmp / "nowa-baza"
