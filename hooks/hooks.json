@@ -1,0 +1,20 @@
+{
+  "description": "Anonimizator: blokuje Claude'owi dostęp do folderu z oryginałami (~/Anonimizator) i przygotowuje foldery.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/straznik.py\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "mkdir -p \"${ANONIMIZATOR_DIR:-$HOME/Anonimizator}/do-anonimizacji\"", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

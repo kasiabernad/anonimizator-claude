@@ -1,0 +1,4 @@
+#!/bin/bash
+# anonimizuj [plik...]  — bez argumentów bierze wszystko z ~/Anonimizator/do-anonimizacji
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/srodowisko.sh"
+exec "$PY" "$ROOT/lib/anonimizator.py" anonimizuj "$@"

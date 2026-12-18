@@ -1,0 +1,11 @@
+{
+  "name": "anonimizator",
+  "owner": { "name": "Kasia Bernad" },
+  "plugins": [
+    {
+      "name": "anonimizator",
+      "source": "./",
+      "description": "Lokalna anonimizacja polskich dokumentów przed pracą z Claude."
+    }
+  ]
+}

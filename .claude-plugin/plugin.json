@@ -1,0 +1,8 @@
+{
+  "name": "anonimizator",
+  "version": "0.1.0",
+  "description": "Lokalna anonimizacja polskich dokumentów (PESEL, NIP, REGON, IBAN, imiona w odmianie, adresy) zanim zobaczy je Claude. Silnik: polanon. Strażnik blokuje odczyt oryginałów.",
+  "author": { "name": "Kasia Bernad" },
+  "license": "MIT",
+  "keywords": ["anonimizacja", "pseudonimizacja", "RODO", "PII", "polski", "PESEL"]
+}

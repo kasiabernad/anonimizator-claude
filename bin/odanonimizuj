@@ -1,0 +1,4 @@
+#!/bin/bash
+# odanonimizuj PLIK [--sesja RRRRMMDD-GGMMSS] [--otworz]
+. "$(cd "$(dirname "$0")/.." && pwd)/lib/srodowisko.sh"
+exec "$PY" "$ROOT/lib/anonimizator.py" odanonimizuj "$@"
