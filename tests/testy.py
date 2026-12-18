@@ -15,6 +15,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 REPO = Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
 DOM = Path.home()
@@ -48,7 +51,8 @@ def posix(p: Path) -> str:
 def uruchom(skrypt: str, *argumenty: str, cwd: Path, env: dict, wejscie: str | None = None):
     return subprocess.run(
         [BASH, posix(REPO / skrypt), *argumenty],
-        cwd=cwd, env=env, input=wejscie, capture_output=True, text=True, encoding="utf-8",
+        cwd=cwd, env=env, input=wejscie if wejscie is not None else "", capture_output=True,
+        text=True, encoding="utf-8", timeout=600,
     )
 
 
