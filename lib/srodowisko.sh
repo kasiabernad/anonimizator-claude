@@ -3,7 +3,6 @@
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="${ANONIMIZATOR_DIR:-$HOME/Anonimizator}"
 BASE="${BASE//\\//}"  # C:\Users\... -> C:/Users/... (Git Bash)
-POLANON_WERSJA="0.5.1"
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 . "$ROOT/lib/znajdz-pythona.sh"
 
@@ -21,11 +20,11 @@ if [ ! -x "$PY" ]; then
     echo "Potem uruchom polecenie ponownie."
     exit 1
   }
-  echo "Pierwsze uruchomienie: instaluję silnik polanon $POLANON_WERSJA (ok. 50 MB) w $BASE/.venv ..."
+  echo "Pierwsze uruchomienie: instaluję silnik polanon (ok. 50 MB) w $BASE/.venv ..."
   mkdir -p "$BASE" || exit 1
   "${PYTHON_CMD[@]}" -m venv "$BASE/.venv" >/dev/null 2>&1 || { echo "BŁĄD: nie udało się utworzyć środowiska Pythona."; exit 1; }
   PY="$(venv_python)"
-  "$PY" -m pip install -q --disable-pip-version-check "polanon[docs]==$POLANON_WERSJA" >/dev/null 2>&1 \
+  "$PY" -m pip install -q --disable-pip-version-check -r "$ROOT/lib/wymagania.txt" >/dev/null 2>&1 \
     || { echo "BŁĄD: instalacja polanon nie powiodła się. Sprawdź połączenie z internetem."; rm -rf "$BASE/.venv"; exit 1; }
   echo "Gotowe."
 fi

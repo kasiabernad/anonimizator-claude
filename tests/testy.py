@@ -162,6 +162,62 @@ def main() -> None:
               {"command": f"cat {git_bash}/Anonimizator/.klucze/a.json"}, domyslna)
         straz("Windows: blokuje dir /s po dysku C:", 2, "PowerShell", {"command": "cmd /c dir /s C:\\"}, domyslna)
 
+    print("== tryb dla czatów (ChatGPT, Gemini...)")
+    schowek = tmp / "schowek.txt"
+    ec = dict(env, ANONIMIZATOR_SCHOWEK_PLIK=str(schowek), ANONIMIZATOR_NIE_OTWIERAJ="1",
+              ANONIMIZATOR_BEZ_PAUZY="1")
+
+    def czat(*argumenty: str):
+        if WINDOWS:
+            bat = REPO / ("Anonimizuj.bat" if argumenty[0] == "anonimizuj" else "Odanonimizuj.bat")
+            polecenie = ["cmd", "/c", str(bat), *argumenty[1:]]
+        else:
+            nazwa = "Anonimizuj.command" if argumenty[0] == "anonimizuj" else "Odanonimizuj.command"
+            polecenie = [BASH, str(REPO / nazwa), *argumenty[1:]]
+        return subprocess.run(polecenie, cwd=tmp, env=ec, input="", capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=600)
+
+    w = czat("anonimizuj")
+    ok(w.returncode == 0 and "pusty" in w.stdout, f"pusty folder: podpowiedź (kod {w.returncode})")
+    for nazwa in ("notatka.txt", "notatka.docx"):
+        shutil.copy(REPO / "tests/dane" / nazwa, baza / "do-anonimizacji" / nazwa)
+    w = czat("anonimizuj")
+    ok(w.returncode == 0, f"Anonimizuj zakończone kodem 0 (jest {w.returncode})")
+    if w.returncode != 0:
+        print(w.stdout, w.stderr)
+    wklejka = schowek.read_text(encoding="utf-8") if schowek.exists() else ""
+    ok("<OSOBA_1" in wklejka and "tokenami" in wklejka, "w schowku tekst z tokenami i instrukcją dla czatu")
+    ok("[dokument-1.docx]" in wklejka and "[dokument-2.txt]" in wklejka, "w schowku oba dokumenty")
+    ok(not any(d in wklejka for d in dane), "w schowku nie ma prawdziwych danych")
+    ok(any((baza / "zanonimizowane").rglob("DO-WKLEJENIA.txt")), "plik DO-WKLEJENIA.txt zapisany")
+    ok(not any((baza / "do-anonimizacji").iterdir()), "czat: oryginały przeniesione")
+
+    schowek.write_text("Szanowna Pani <OSOBA_1:wołacz>,\nfaktura na NIP <NIP_1>.", encoding="utf-8")
+    w = czat("odanonimizuj")
+    przywrocone = schowek.read_text(encoding="utf-8")
+    ok(w.returncode == 0 and "Szanowna Pani Anno Kowalczyk" in przywrocone and "1234563218" in przywrocone,
+       f"Odanonimizuj przywraca odpowiedź ze schowka (kod {w.returncode})")
+    ok(any((baza / "odanonimizowane").rglob("odpowiedz-*.txt")), "przywrócona odpowiedź zapisana w pliku")
+
+    subprocess.run([py, "-c", "import docx; d=docx.Document(); "
+                    "d.add_paragraph('Dziękuję <OSOBA_1:celownik>.'); d.save('pismo.docx')"],
+                   cwd=baza / "do-odanonimizowania", env=env, check=True)
+    w = czat("odanonimizuj")
+    ok(w.returncode == 0 and not (baza / "do-odanonimizowania" / "pismo.docx").exists(),
+       f"Odanonimizuj bierze .docx z do-odanonimizowania (kod {w.returncode})")
+    ok(any((baza / "odanonimizowane").rglob("pismo.docx")), "przywrócony .docx zapisany")
+
+    schowek.write_text("zwykły tekst bez tokenów", encoding="utf-8")
+    w = czat("odanonimizuj")
+    ok(w.returncode == 1 and "nie ma tokenów" in w.stdout, "schowek bez tokenów: podpowiedź")
+
+    if WINDOWS and not os.environ.get("TEST_BEZ_SCHOWKA"):
+        w = subprocess.run([py, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import czat; "
+                            "czat.do_schowka('Zażółć <OSOBA_1>'); print(czat.ze_schowka())",
+                            str(REPO / "lib")], capture_output=True, text=True, encoding="utf-8",
+                           env=dict(env, ANONIMIZATOR_DIR=posix(baza)))
+        ok("Zażółć <OSOBA_1>" in w.stdout, "Windows: prawdziwy schowek z polskimi znakami")
+
     print("== przygotowanie folderów")
     nowa = tmp / "nowa-baza"
     w = subprocess.run([BASH, posix(REPO / "hooks/straznik.sh"), "--przygotuj"],

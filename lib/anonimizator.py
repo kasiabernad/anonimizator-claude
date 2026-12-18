@@ -1,5 +1,6 @@
 """Anonimizator dokumentów dla Claude Code: lokalnie, na silniku polanon.
 
+Tryb dla czatów w przeglądarce (ChatGPT, Gemini...) jest w czat.py.
 Zasada: wszystko, co ten program wypisuje, czyta też Claude. Dlatego na ekran trafiają
 tylko ścieżki, liczby i nazwy tokenów, nigdy prawdziwe dane. Oryginały, klucze i raporty
 leżą w folderze bazowym (domyślnie ~/Anonimizator), którego Claude nie może czytać.
@@ -121,25 +122,20 @@ def uruchom_polanon(argumenty: list[str]) -> None:
         )
 
 
-def anonimizuj(pliki: list[str]) -> None:
-    f = foldery()
-    z_wejscia = not pliki
-    if z_wejscia:
-        zrodla = sorted(
-            p for p in f["wejscie"].iterdir() if p.is_file() and not p.name.startswith(".")
-        )
-        if not zrodla:
-            print(
-                f"Folder {f['wejscie']} jest pusty. Poproś użytkowniczkę, żeby wrzuciła tam "
-                "dokument (np. przez Findera), i uruchom `anonimizuj` ponownie."
-            )
-            return
-    else:
-        zrodla = [Path(p).expanduser().resolve() for p in pliki]
-        for p in zrodla:
-            if not p.is_file():
-                blad(f"nie ma takiego pliku: {p.name}")
+class Wynik:
+    def __init__(self, **k):
+        self.__dict__.update(k)
 
+
+def zrodla_z_wejscia() -> list[Path]:
+    return sorted(
+        p for p in foldery()["wejscie"].iterdir() if p.is_file() and not p.name.startswith(".")
+    )
+
+
+def zanonimizuj(zrodla: list[Path], przenies_oryginaly: bool, wyjscie: Path) -> Wynik:
+    """Maskuje pliki i zwraca, co powstało. Niczego nie wypisuje."""
+    f = foldery()
     pominiete = [p for p in zrodla if p.suffix.lower() not in OBSLUGIWANE]
     zrodla = [p for p in zrodla if p.suffix.lower() in OBSLUGIWANE]
     if not zrodla:
@@ -152,7 +148,7 @@ def anonimizuj(pliki: list[str]) -> None:
     sesja = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     klucz = f["klucze"] / f"{sesja}.json"
     raport = f["klucze"] / f"{sesja}.raport.csv"
-    wynik = wyjscie_projektu() / sesja
+    wynik = wyjscie / sesja
     wynik.mkdir(parents=True, exist_ok=True)
 
     # Neutralne nazwy: nazwa pliku też bywa daną osobową („umowa Anna Nowak.docx”).
@@ -181,7 +177,7 @@ def anonimizuj(pliki: list[str]) -> None:
 
     mapa = json.loads(klucz.read_text(encoding="utf-8")) if klucz.exists() else {}
 
-    # Wersje tekstowe do czytania przez Claude.
+    # Wersje tekstowe do czytania przez model.
     do_czytania = []
     for p in sorted(wynik.iterdir()):
         s = p.suffix.lower()
@@ -201,28 +197,52 @@ def anonimizuj(pliki: list[str]) -> None:
     for p in do_czytania:
         wycieki += polanon.leaked_tokens(p.read_text(encoding="utf-8"), mapa)
 
-    if z_wejscia:
+    if przenies_oryginaly:
         cel_oryg = f["oryginaly"] / sesja
         cel_oryg.mkdir(parents=True, exist_ok=True)
         for p in zrodla:
             shutil.move(str(p), str(cel_oryg / p.name))
 
     typy = collections.Counter(m.group(1) for m in map(TOKEN.match, mapa) if m)
-    print(f"Sesja: {sesja}")
-    print(f"Zanonimizowane pliki ({len(zrodla)}) w {wzglednie(wynik)}/:")
-    for p in sorted(wynik.iterdir()):
-        znacznik = "  <- czytaj ten" if p in do_czytania else ""
-        print(f"  {wzglednie(p)}{znacznik}")
-    print(
-        "Podmienione dane: "
-        + (", ".join(f"{k} ×{v}" for k, v in sorted(typy.items())) or "nie znaleziono żadnych")
+    return Wynik(
+        sesja=sesja, katalog=wynik, liczba=len(zrodla), do_czytania=do_czytania,
+        typy=typy, wycieki=sorted(set(wycieki)), pominiete=pominiete,
     )
-    if pominiete:
-        print(f"Pominięto {len(pominiete)} plik(i) w nieobsługiwanym formacie.")
-    if wycieki:
+
+
+def opis_typow(typy: collections.Counter) -> str:
+    return ", ".join(f"{k} ×{v}" for k, v in sorted(typy.items())) or "nie znaleziono żadnych"
+
+
+def anonimizuj(pliki: list[str]) -> None:
+    z_wejscia = not pliki
+    if z_wejscia:
+        zrodla = zrodla_z_wejscia()
+        if not zrodla:
+            print(
+                f"Folder {foldery()['wejscie']} jest pusty. Poproś użytkowniczkę, żeby wrzuciła tam "
+                "dokument (np. przez Findera), i uruchom `anonimizuj` ponownie."
+            )
+            return
+    else:
+        zrodla = [Path(p).expanduser().resolve() for p in pliki]
+        for p in zrodla:
+            if not p.is_file():
+                blad(f"nie ma takiego pliku: {p.name}")
+
+    w = zanonimizuj(zrodla, z_wejscia, wyjscie_projektu())
+    print(f"Sesja: {w.sesja}")
+    print(f"Zanonimizowane pliki ({w.liczba}) w {wzglednie(w.katalog)}/:")
+    for p in sorted(w.katalog.iterdir()):
+        znacznik = "  <- czytaj ten" if p in w.do_czytania else ""
+        print(f"  {wzglednie(p)}{znacznik}")
+    print("Podmienione dane: " + opis_typow(w.typy))
+    if w.pominiete:
+        print(f"Pominięto {len(w.pominiete)} plik(i) w nieobsługiwanym formacie.")
+    if w.wycieki:
         print(
-            f"UWAGA: w wynikach nadal widać oryginalne wartości dla {len(set(wycieki))} tokenów "
-            f"({', '.join(sorted(set(wycieki)))}). NIE czytaj tych plików. Poproś użytkowniczkę o "
+            f"UWAGA: w wynikach nadal widać oryginalne wartości dla {len(w.wycieki)} tokenów "
+            f"({', '.join(w.wycieki)}). NIE czytaj tych plików. Poproś użytkowniczkę o "
             "sprawdzenie dokumentu ręcznie."
         )
         sys.exit(3)
@@ -244,25 +264,46 @@ def znajdz_sesje(plik: Path, sesja: str | None) -> str:
     for czesc in plik.resolve().parts:
         if re.fullmatch(r"\d{8}-\d{6}", czesc) and (f["klucze"] / f"{czesc}.json").exists():
             return czesc
-    wszystkie = sorted(p.name[:15] for p in f["klucze"].glob("*-*.json") if p.name.count(".") == 1)
+    wszystkie = sesje()
     if not wszystkie:
         blad("nie ma żadnego klucza. Najpierw użyj `anonimizuj`.")
-    return wszystkie[-1]
+    return wszystkie[0]
 
 
-def odanonimizuj(plik_arg: str, sesja: str | None, otworz: bool) -> None:
-    f = foldery()
-    plik = Path(plik_arg).expanduser().resolve()
-    if not plik.is_file():
-        blad(f"nie ma takiego pliku: {plik_arg}")
-    sesja = znajdz_sesje(plik, sesja)
-    mapa = json.loads((f["klucze"] / f"{sesja}.json").read_text(encoding="utf-8"))
+def sesje() -> list[str]:
+    """Sesje od najnowszej."""
+    k = foldery()["klucze"]
+    return sorted(
+        (p.name[:15] for p in k.glob("*-*.json") if p.name.count(".") == 1), reverse=True
+    )
 
-    cel_dir = f["wyniki"] / sesja
+
+def mapa_sesji(sesja: str) -> dict:
+    return json.loads((foldery()["klucze"] / f"{sesja}.json").read_text(encoding="utf-8"))
+
+
+def sesja_dla_tekstu(tekst: str) -> str | None:
+    """Najnowsza sesja, której klucz zna wszystkie tokeny z tekstu."""
+    tokeny = {re.sub(r":[^<>]*>$", ">", t.group(0)) for t in TOKEN.finditer(tekst)}
+    if not tokeny:
+        return None
+    for s in sesje():
+        if tokeny <= set(mapa_sesji(s)):
+            return s
+    return (sesje() or [None])[0]
+
+
+def przywroc_tekst(tekst: str, mapa: dict) -> tuple[str, int, int]:
+    nowy = polanon.restored(tekst, mapa)
+    return nowy, len(TOKEN.findall(tekst)), len(TOKEN.findall(nowy))
+
+
+def przywroc_plik(plik: Path, sesja: str, cel_dir: Path) -> tuple[Path, int, int]:
+    """Zapisuje przywróconą kopię w cel_dir. Zwraca (ścieżka, tokeny, nieznane tokeny)."""
+    mapa = mapa_sesji(sesja)
     cel_dir.mkdir(parents=True, exist_ok=True)
     cel = cel_dir / plik.name
     s = plik.suffix.lower()
-
     if s == ".docx":
         import docx
 
@@ -272,32 +313,39 @@ def odanonimizuj(plik_arg: str, sesja: str | None, otworz: bool) -> None:
             for w in t.rows:
                 for k in w.cells:
                     akapity += k.paragraphs
-        tokeny = 0
+        tokeny = pozostale = 0
         for a in akapity:
             if "<" not in a.text:
                 continue
-            nowy = polanon.restored(a.text, mapa)
+            nowy, n, z = przywroc_tekst(a.text, mapa)
+            tokeny += n - z
+            pozostale += z
             if nowy != a.text:
-                tokeny += len(TOKEN.findall(a.text))
                 a.runs[0].text = nowy
                 for r in a.runs[1:]:
                     r.text = ""
         d.save(str(cel))
-        pozostale = []
     elif s in TEKSTOWE:
-        tekst = plik.read_text(encoding="utf-8")
-        tokeny = len(TOKEN.findall(tekst))
-        nowy = polanon.restored(tekst, mapa)
-        pozostale = TOKEN.findall(nowy)
+        nowy, n, pozostale = przywroc_tekst(plik.read_text(encoding="utf-8"), mapa)
+        tokeny = n - pozostale
         cel.write_text(nowy, encoding="utf-8")
     else:
         blad("odanonimizuj obsługuje .docx i pliki tekstowe (.md, .txt, .csv, .html, .json).")
-
     tylko_dla_wlasciciela(cel, 0o600)
+    return cel, tokeny, pozostale
+
+
+def odanonimizuj(plik_arg: str, sesja: str | None, otworz: bool) -> None:
+    f = foldery()
+    plik = Path(plik_arg).expanduser().resolve()
+    if not plik.is_file():
+        blad(f"nie ma takiego pliku: {plik_arg}")
+    sesja = znajdz_sesje(plik, sesja)
+    cel, tokeny, pozostale = przywroc_plik(plik, sesja, f["wyniki"] / sesja)
     print(f"Sesja: {sesja}")
     print(f"Przywrócono dane w {tokeny} miejscach. Wynik zapisany w: {cel}")
     if pozostale:
-        print(f"Uwaga: {len(pozostale)} tokenów nie ma w kluczu tej sesji, zostały bez zmian.")
+        print(f"Uwaga: {pozostale} tokenów nie ma w kluczu tej sesji, zostały bez zmian.")
     print("Nie czytaj tego pliku: zawiera prawdziwe dane. Przekaż użytkowniczce ścieżkę.")
     if otworz:
         pokaz_w_menedzerze_plikow(cel)
