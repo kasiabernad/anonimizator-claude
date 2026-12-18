@@ -28,7 +28,7 @@ claude plugin marketplace add kasiabernad/anonimizator-claude
 claude plugin install anonimizator@anonimizator
 ```
 
-Potem uruchom Claude Code ponownie. Wymagany jest `python3` w wersji 3.10 lub nowszej (na macOS np. z Homebrew). Przy pierwszym użyciu wtyczka sama zainstaluje polanon (ok. 50 MB) do `~/Anonimizator/.venv`.
+Potem uruchom Claude Code ponownie. Wymagany jest Python 3.11 lub nowszy. Systemowy `python3` w macOS (3.9) jest za stary. W razie potrzeby zainstaluj nowszy poleceniem `brew install python@3.12` albo instalatorem z [python.org](https://www.python.org/downloads/macos/). Wtyczka sama znajdzie odpowiednią wersję. Strażnik działa na każdym `python3`. Przy pierwszym użyciu wtyczka sama zainstaluje polanon (ok. 50 MB) do `~/Anonimizator/.venv`.
 
 ## Jak używać
 
