@@ -1,0 +1,175 @@
+"""Testy na fikcyjnych danych: macOS, Linux i Windows (z Git Bash).
+
+Uruchom:  python tests/testy.py
+Nie dotykają ~/Anonimizator: używają tymczasowego folderu bazowego. Za pierwszym razem
+instalują polanon do tego folderu, chyba że istnieje .venv w repozytorium (wtedy go używają).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+WINDOWS = os.name == "nt"
+DOM = Path.home()
+BLEDY: list[str] = []
+
+
+def ok(warunek: bool, opis: str) -> None:
+    print(("  ok    " if warunek else "  BŁĄD  ") + opis)
+    if not warunek:
+        BLEDY.append(opis)
+
+
+def znajdz_basha() -> str:
+    if WINDOWS:
+        for p in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files\Git\usr\bin\bash.exe"):
+            if Path(p).exists():
+                return p
+    b = shutil.which("bash")
+    if not b:
+        sys.exit("Nie znaleziono basha (na Windowsie zainstaluj Git for Windows).")
+    return b
+
+
+BASH = znajdz_basha()
+
+
+def posix(p: Path) -> str:
+    return p.as_posix()
+
+
+def uruchom(skrypt: str, *argumenty: str, cwd: Path, env: dict, wejscie: str | None = None):
+    return subprocess.run(
+        [BASH, posix(REPO / skrypt), *argumenty],
+        cwd=cwd, env=env, input=wejscie, capture_output=True, text=True, encoding="utf-8",
+    )
+
+
+def main() -> None:
+    tmp = Path(tempfile.mkdtemp()).resolve()
+    baza = tmp / "baza"
+    projekt = tmp / "projekt"
+    (baza / "do-anonimizacji").mkdir(parents=True)
+    projekt.mkdir()
+    env = dict(os.environ, ANONIMIZATOR_DIR=posix(baza), PYTHONUTF8="1")
+    dev = REPO / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
+    if dev.exists() and not os.environ.get("TEST_SWIEZA_INSTALACJA"):
+        env["ANONIMIZATOR_PYTHON"] = posix(dev)
+
+    print("== anonimizacja")
+    for p in (REPO / "tests" / "dane").iterdir():
+        shutil.copy(p, baza / "do-anonimizacji" / p.name)
+    shutil.copy(REPO / "tests/dane/notatka.txt", baza / "do-anonimizacji" / "umowa Anna Kowalczyk.txt")
+    w = uruchom("bin/anonimizuj", cwd=projekt, env=env)
+    ok(w.returncode == 0, f"anonimizuj zakończone kodem 0 (jest {w.returncode})")
+    if w.returncode != 0:
+        print(w.stdout, w.stderr)
+        raise SystemExit(1)
+    wyjscie = w.stdout + w.stderr
+    wyniki = projekt / "zanonimizowane"
+    tresc = "".join(
+        p.read_text(encoding="utf-8", errors="ignore") for p in wyniki.rglob("*") if p.suffix == ".txt"
+    )
+    dane = ["Kowalczyk", "85031201233", "601 234 567", "1234563218", "Lipowa", "Wiśniewsk", "example.com"]
+    ok(not any(d in wyjscie for d in dane), "wyjście polecenia nie zawiera danych")
+    ok(not any(d in tresc for d in dane), "zanonimizowane pliki nie zawierają danych")
+    ok(not any("Kowalczyk" in p.name for p in wyniki.rglob("*")), "nazwy plików neutralne")
+    ok(not any((baza / "do-anonimizacji").iterdir()), "oryginały przeniesione z folderu wejściowego")
+    ok("<OSOBA_1:celownik>" in tresc, "odmiana: <OSOBA_1:celownik>")
+    ok("Podmienione dane:" in wyjscie and "OSOBA" in wyjscie, "polskie znaki i podsumowanie w wyjściu")
+    sesja = next(wyniki.iterdir()).name
+    if not WINDOWS:
+        tryb = oct((baza / ".klucze" / f"{sesja}.json").stat().st_mode & 0o777)
+        ok(tryb == "0o600", f"klucz ma uprawnienia 600 (jest {tryb})")
+
+    print("== odanonimizacja")
+    (projekt / "odpowiedz.md").write_text("Droga <OSOBA_1:wołacz>,\nfaktura na NIP <NIP_1>.\n", encoding="utf-8")
+    w = uruchom("bin/odanonimizuj", "odpowiedz.md", cwd=projekt, env=env)
+    ok(w.returncode == 0 and "Kowalczyk" not in w.stdout, "odanonimizuj działa i nie wypisuje danych")
+    wynik = (baza / "odanonimizowane" / sesja / "odpowiedz.md").read_text(encoding="utf-8")
+    ok("Droga Anno Kowalczyk" in wynik and "1234563218" in wynik, "wołacz: 'Droga Anno Kowalczyk'")
+
+    py = env.get("ANONIMIZATOR_PYTHON") or posix(
+        baza / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python"))
+    subprocess.run([py, "-c", "import docx; d=docx.Document(); "
+                    "d.add_paragraph('Dziękuję <OSOBA_1:celownik>, NIP <NIP_1>.'); d.save('odp.docx')"],
+                   cwd=projekt, check=True)
+    uruchom("bin/odanonimizuj", "odp.docx", cwd=projekt, env=env)
+    w = subprocess.run([py, "-c", "import docx,sys; print(docx.Document(sys.argv[1]).paragraphs[0].text)",
+                        str(baza / "odanonimizowane" / sesja / "odp.docx")],
+                       capture_output=True, text=True, encoding="utf-8")
+    ok("Annie Kowalczyk" in w.stdout and "1234563218" in w.stdout, "przywracanie w .docx")
+
+    print("== strażnik")
+
+    def straz(opis: str, kod: int, narzedzie: str, wejscie: dict, baza_env: str | None = None) -> None:
+        e = dict(env)
+        if baza_env is not None:
+            e["ANONIMIZATOR_DIR"] = baza_env
+        dane = json.dumps({"tool_name": narzedzie, "tool_input": wejscie, "cwd": str(projekt)})
+        w = uruchom("hooks/straznik.sh", cwd=projekt, env=e, wejscie=dane)
+        ok(w.returncode == kod, f"{opis} (kod {w.returncode})")
+
+    b = str(baza)
+    straz("blokuje Read oryginału", 2, "Read", {"file_path": str(baza / "oryginaly" / sesja / "notatka.txt")})
+    straz("blokuje Read klucza", 2, "Read", {"file_path": str(baza / ".klucze" / f"{sesja}.json")})
+    straz("blokuje Read odanonimizowanych", 2, "Read", {"file_path": str(baza / "odanonimizowane" / sesja / "odpowiedz.md")})
+    straz("blokuje cat w powłoce", 2, "Bash", {"command": f"cat '{posix(baza)}/.klucze/x.json'"})
+    straz("blokuje ls folderu wejściowego", 2, "Bash", {"command": "ls ~/Anonimizator/do-anonimizacji"})
+    straz("blokuje grep -r po folderze nad bazą", 2, "Bash", {"command": f"grep -r PESEL '{posix(tmp)}'"})
+    straz("blokuje find /", 2, "Bash", {"command": "find / -name '*.json'"})
+    straz("blokuje mdfind", 2, "Bash", {"command": "mdfind Kowalczyk"})
+    straz("blokuje Grep po folderze nad bazą", 2, "Grep", {"pattern": "PESEL", "path": str(tmp)})
+    straz("blokuje Glob w bazie", 2, "Glob", {"pattern": "**/*", "path": b})
+    straz("blokuje doklejenie do anonimizuj", 2, "Bash", {"command": f"anonimizuj; cat {posix(baza)}/.klucze/x.json"})
+    straz("blokuje PowerShell Get-Content", 2, "PowerShell", {"command": f"Get-Content '{b}\\.klucze\\x.json'"})
+    straz("przepuszcza anonimizuj", 0, "Bash", {"command": "anonimizuj"})
+    straz("przepuszcza odanonimizuj", 0, "Bash", {"command": "odanonimizuj odpowiedz.md --otworz"})
+    straz("przepuszcza Read wyniku z tokenami", 0, "Read", {"file_path": str(projekt / "zanonimizowane" / sesja / "dokument-1.txt")})
+    straz("przepuszcza zwykłe polecenia", 0, "Bash", {"command": "ls -la && git status"})
+    straz("przepuszcza Grep w projekcie", 0, "Grep", {"pattern": "OSOBA", "path": str(projekt)})
+    straz("przepuszcza PowerShell w projekcie", 0, "PowerShell", {"command": "Get-ChildItem -Recurse ."})
+
+    domyslna = str(DOM / "Anonimizator")
+    straz("domyślna baza: blokuje grep -r ~", 2, "Bash", {"command": "grep -r PESEL ~"}, domyslna)
+    straz("domyślna baza: blokuje Grep po katalogu domowym", 2, "Grep", {"pattern": "x", "path": str(DOM)}, domyslna)
+    straz("domyślna baza: blokuje cat ~/Anonimizator/.klucze", 2, "Bash", {"command": "cat ~/Anonimizator/.klucze/a.json"}, domyslna)
+    straz("domyślna baza: blokuje $HOME/Anonimizator", 2, "Bash", {"command": "cat $HOME/Anonimizator/oryginaly/x.txt"}, domyslna)
+    straz("domyślna baza: blokuje PowerShell $env:USERPROFILE", 2, "PowerShell",
+          {"command": "Get-Content $env:USERPROFILE\\Anonimizator\\oryginaly\\x.txt"}, domyslna)
+    straz("domyślna baza: blokuje Get-ChildItem -Recurse po domu", 2, "PowerShell",
+          {"command": "Get-ChildItem -Recurse $env:USERPROFILE -Filter *.json"}, domyslna)
+    if WINDOWS:
+        dom = str(DOM)
+        straz("Windows: blokuje Read z ukośnikami wstecznymi", 2, "Read",
+              {"file_path": dom + "\\Anonimizator\\.klucze\\a.json"}, domyslna)
+        straz("Windows: blokuje inną wielkość liter", 2, "Read",
+              {"file_path": dom.upper() + "\\ANONIMIZATOR\\oryginaly\\a.txt"}, domyslna)
+        git_bash = "/" + dom[0].lower() + dom[2:].replace("\\", "/")
+        straz("Windows: blokuje ścieżkę Git Bash /c/Users/...", 2, "Bash",
+              {"command": f"cat {git_bash}/Anonimizator/.klucze/a.json"}, domyslna)
+        straz("Windows: blokuje dir /s po dysku C:", 2, "PowerShell", {"command": "cmd /c dir /s C:\\"}, domyslna)
+
+    print("== przygotowanie folderów")
+    nowa = tmp / "nowa-baza"
+    w = subprocess.run([BASH, posix(REPO / "hooks/straznik.sh"), "--przygotuj"],
+                       env=dict(env, ANONIMIZATOR_DIR=posix(nowa)), capture_output=True, text=True)
+    ok(w.returncode == 0 and (nowa / "do-anonimizacji").is_dir(), "SessionStart tworzy folder wejściowy")
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    print()
+    if BLEDY:
+        print(f"Błędów: {len(BLEDY)}")
+        raise SystemExit(1)
+    print("WSZYSTKIE TESTY PRZESZŁY")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,23 @@
+name: testy
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  testy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Testy (świeża instalacja polanon)
+        shell: bash
+        env:
+          TEST_SWIEZA_INSTALACJA: "1"
+        run: python tests/testy.py

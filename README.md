@@ -28,14 +28,25 @@ claude plugin marketplace add kasiabernad/anonimizator-claude
 claude plugin install anonimizator@anonimizator
 ```
 
-Potem uruchom Claude Code ponownie. Wymagany jest Python 3.11 lub nowszy. Systemowy `python3` w macOS (3.9) jest za stary. W razie potrzeby zainstaluj nowszy poleceniem `brew install python@3.12` albo instalatorem z [python.org](https://www.python.org/downloads/macos/). Wtyczka sama znajdzie odpowiednią wersję. Strażnik działa na każdym `python3`. Przy pierwszym użyciu wtyczka sama zainstaluje polanon (ok. 50 MB) do `~/Anonimizator/.venv`.
+Potem uruchom Claude Code ponownie. Przy pierwszym użyciu wtyczka sama zainstaluje polanon (ok. 50 MB) do `~/Anonimizator/.venv`.
+
+### Wymagania
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Python 3.11+ | `brew install python@3.12` (systemowy 3.9 jest za stary) | `winget install Python.Python.3.12` albo [python.org](https://www.python.org/downloads/) | z menedżera pakietów |
+| Powłoka bash | wbudowana | **[Git for Windows](https://git-scm.com/downloads/win)** (Git Bash) | wbudowana |
+
+Wtyczka sama znajdzie Pythona (`python3`, `python` albo `py -3`). Na Windowsie **Git for Windows jest wymagany**: przez Git Bash Claude Code uruchamia skrypty wtyczki i strażnika. Bez Git Bash strażnik nie wystartuje i Claude Code będzie blokować operacje. To bezpieczniejsze niż ciche przepuszczanie wszystkiego, ale wtyczka nie będzie wtedy działać. Jeśli Claude Code nie widzi Git Bash, ustaw `CLAUDE_CODE_GIT_BASH_PATH` (zob. [dokumentację](https://code.claude.com/docs/en/setup)).
+
+Na Windowsie folder bazowy to `C:\Users\<Ty>\Anonimizator`. Strażnik rozpoznaje ścieżki zapisane jako `C:\...`, `C:/...`, `/c/...`, `~`, `$HOME`, `$env:USERPROFILE` i `%USERPROFILE%`, bez względu na wielkość liter, a także polecenia PowerShella (np. `Get-ChildItem -Recurse`).
 
 ## Jak używać
 
 1. Wrzuć dokument do folderu **`~/Anonimizator/do-anonimizacji/`**. Folder powstaje sam przy starcie sesji.
 2. Napisz do Claude'a, np. *„zanonimizuj dokument, który wrzuciłam, i przygotuj na jego podstawie mail do klientki”*.
 3. Claude uruchomi `anonimizuj`, przeczyta tylko wersję z tokenami z `./zanonimizowane/` i zapisze wynik z tokenami.
-4. Claude uruchomi `odanonimizuj wynik.md --otworz`. Plik z prawdziwymi danymi pojawi się w `~/Anonimizator/odanonimizowane/` i otworzy się w Finderze. Claude go nie czyta.
+4. Claude uruchomi `odanonimizuj wynik.md --otworz`. Plik z prawdziwymi danymi pojawi się w `~/Anonimizator/odanonimizowane/` i pokaże się w Finderze albo w Eksploratorze plików. Claude go nie czyta.
 
 > **Nie wklejaj i nie załączaj dokumentu w oknie czatu.** To, co wkleisz, trafia do modelu od razu, zanim cokolwiek zdąży to zanonimizować.
 
@@ -68,10 +79,10 @@ Inny folder bazowy ustawisz zmienną `ANONIMIZATOR_DIR`.
 ## Testy
 
 ```bash
-tests/test.sh
+python tests/testy.py
 ```
 
-Testy używają fikcyjnych danych z `tests/dane/` i tymczasowego folderu bazowego, a nie `~/Anonimizator`.
+Testy używają fikcyjnych danych z `tests/dane/` i tymczasowego folderu bazowego, a nie `~/Anonimizator`. Na GitHubie uruchamiają się automatycznie na Windowsie, macOS i Linuksie.
 
 ## Licencja
 

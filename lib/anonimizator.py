@@ -21,6 +21,9 @@ from pathlib import Path
 
 import polanon
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")  # konsola Windows domyślnie nie zna polskich znaków
+
 TEKSTOWE = {".txt", ".md", ".csv", ".tsv", ".json", ".log", ".html"}
 DOKUMENTY = {".docx", ".xlsx", ".pdf"}
 OBSLUGIWANE = TEKSTOWE | DOKUMENTY
@@ -28,7 +31,27 @@ TOKEN = re.compile(r"<([A-ZĄĆĘŁŃÓŚŹŻ_]+?)_\d+(?::[^<>]*)?>")
 
 
 def baza() -> Path:
-    return Path(os.environ.get("ANONIMIZATOR_DIR", "~/Anonimizator")).expanduser().resolve()
+    surowa = os.environ.get("ANONIMIZATOR_DIR", "~/Anonimizator")
+    m = re.match(r"^/([a-zA-Z])(/|$)(.*)", surowa)
+    if os.name == "nt" and m:  # ścieżka z Git Bash: /c/Users/... -> C:/Users/...
+        surowa = f"{m.group(1).upper()}:/{m.group(3)}"
+    return Path(surowa).expanduser().resolve()
+
+
+def tylko_dla_wlasciciela(p: Path, tryb: int) -> None:
+    try:
+        os.chmod(p, tryb)  # na Windowsie bez znaczenia, tam chroni profil użytkownika
+    except OSError:
+        pass
+
+
+def pokaz_w_menedzerze_plikow(p: Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-R", str(p)], check=False)
+    elif os.name == "nt":
+        subprocess.run(["explorer", "/select,", str(p)], check=False)
+    else:
+        subprocess.run(["xdg-open", str(p.parent)], check=False)
 
 
 def foldery() -> dict[str, Path]:
@@ -41,7 +64,7 @@ def foldery() -> dict[str, Path]:
     }
     for p in f.values():
         p.mkdir(parents=True, exist_ok=True)
-    os.chmod(f["klucze"], 0o700)
+    tylko_dla_wlasciciela(f["klucze"], 0o700)
     return f
 
 
@@ -154,7 +177,7 @@ def anonimizuj(pliki: list[str]) -> None:
         json.dumps(spis, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     for p in f["klucze"].glob(f"{sesja}*"):
-        os.chmod(p, 0o600)
+        tylko_dla_wlasciciela(p, 0o600)
 
     mapa = json.loads(klucz.read_text(encoding="utf-8")) if klucz.exists() else {}
 
@@ -270,15 +293,15 @@ def odanonimizuj(plik_arg: str, sesja: str | None, otworz: bool) -> None:
     else:
         blad("odanonimizuj obsługuje .docx i pliki tekstowe (.md, .txt, .csv, .html, .json).")
 
-    os.chmod(cel, 0o600)
+    tylko_dla_wlasciciela(cel, 0o600)
     print(f"Sesja: {sesja}")
     print(f"Przywrócono dane w {tokeny} miejscach. Wynik zapisany w: {cel}")
     if pozostale:
         print(f"Uwaga: {len(pozostale)} tokenów nie ma w kluczu tej sesji, zostały bez zmian.")
     print("Nie czytaj tego pliku: zawiera prawdziwe dane. Przekaż użytkowniczce ścieżkę.")
-    if otworz and sys.platform == "darwin":
-        subprocess.run(["open", "-R", str(cel)], check=False)
-        print("Otworzyłem folder z wynikiem w Finderze.")
+    if otworz:
+        pokaz_w_menedzerze_plikow(cel)
+        print("Otworzyłem folder z wynikiem w menedżerze plików.")
 
 
 def main() -> None:

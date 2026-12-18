@@ -18,9 +18,9 @@ Twoim zadaniem jest pracować na dokumentach z danymi osobowymi **bez oglądania
 
 ## Krok 1: dokument trafia do folderu wejściowego
 
-Poproś użytkownika, żeby wrzucił plik (przez Findera albo przeciągając) do:
+Poproś użytkownika, żeby wrzucił plik (przez Findera albo Eksplorator plików) do:
 
-`~/Anonimizator/do-anonimizacji/`
+`~/Anonimizator/do-anonimizacji/` (na Windowsie `C:\Users\<użytkownik>\Anonimizator\do-anonimizacji\`)
 
 Obsługiwane: .docx, .xlsx, .pdf (z warstwą tekstową), .txt, .md, .csv, .tsv, .json, .html. Pliki .doc, .pages i .odt trzeba najpierw zapisać jako .docx. Skan bez tekstu nie zadziała.
 
@@ -28,7 +28,7 @@ Jeśli plik z danymi leży już w folderze projektu, możesz uruchomić `anonimi
 
 ## Krok 2: anonimizacja
 
-Uruchom (bez argumentów, bez `cd`, bez łączenia z innymi poleceniami):
+Uruchom w narzędziu **Bash** (na Windowsie to Git Bash, nie PowerShell), bez argumentów, bez `cd` i bez łączenia z innymi poleceniami:
 
 ```bash
 anonimizuj
@@ -56,7 +56,7 @@ Gotowy wynik zapisz do pliku w projekcie (np. `odpowiedz.md` albo `.docx`), z to
 odanonimizuj odpowiedz.md --otworz
 ```
 
-Polecenie samo dobierze klucz z ostatniej sesji (albo z folderu `zanonimizowane/<sesja>/`, jeśli plik tam leży). Inną sesję wskażesz przez `--sesja RRRRMMDD-GGMMSS`. Wynik z prawdziwymi danymi trafia do `~/Anonimizator/odanonimizowane/<sesja>/`, a `--otworz` pokazuje go w Finderze.
+Polecenie samo dobierze klucz z ostatniej sesji (albo z folderu `zanonimizowane/<sesja>/`, jeśli plik tam leży). Inną sesję wskażesz przez `--sesja RRRRMMDD-GGMMSS`. Wynik z prawdziwymi danymi trafia do `~/Anonimizator/odanonimizowane/<sesja>/`, a `--otworz` pokazuje go w Finderze (macOS) albo w Eksploratorze plików (Windows).
 
 **Nie czytaj pliku z przywróconymi danymi.** Podaj użytkownikowi ścieżkę i powiedz, że może go otworzyć sam.
 
