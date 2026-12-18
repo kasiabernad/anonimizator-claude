@@ -2,7 +2,12 @@ name: testy
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
+
+permissions:
+  contents: write
 
 jobs:
   testy:
@@ -16,8 +21,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Testy (świeża instalacja polanon)
+      - uses: astral-sh/setup-uv@v6
+      - name: Testy (świeża instalacja, serwer MCP uruchamiany przez uv jak w Claude Desktop)
         shell: bash
         env:
           TEST_SWIEZA_INSTALACJA: "1"
+          TEST_MCP_UV: "1"
         run: python tests/testy.py
+
+  paczka:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sprawdź manifest i zbuduj anonimizator.mcpb
+        run: |
+          npx -y @anthropic-ai/mcpb validate manifest.json
+          npx -y @anthropic-ai/mcpb pack . anonimizator.mcpb
+          unzip -l anonimizator.mcpb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anonimizator.mcpb
+          path: anonimizator.mcpb
+      - name: Wydanie (tylko dla tagu v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" anonimizator.mcpb --title "Anonimizator $GITHUB_REF_NAME" --notes "Kliknij dwukrotnie anonimizator.mcpb, żeby zainstalować w Claude Desktop. Instrukcja dla innych aplikacji: README."

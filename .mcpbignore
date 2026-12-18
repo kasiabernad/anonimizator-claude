@@ -1,0 +1,10 @@
+.venv/
+.git/
+.github/
+tests/
+hooks/
+skills/
+bin/
+.claude-plugin/
+__pycache__/
+*.mcpb

@@ -1,0 +1,30 @@
+{
+  "manifest_version": "0.4",
+  "name": "anonimizator",
+  "display_name": "Anonimizator",
+  "version": "0.2.0",
+  "description": "Lokalnie zamienia dane osobowe w polskich dokumentach na tokeny, zanim zobaczy je AI, a potem podstawia je z powrotem w gotowym pliku.",
+  "long_description": "Wrzucasz dokumenty do folderu Anonimizator w katalogu domowym. Asystent dostaje tylko treść z tokenami (<OSOBA_1>, <PESEL_1>...), a gotową odpowiedź z prawdziwymi danymi zapisuje u ciebie na dysku. Silnik: polanon (PESEL, NIP, REGON, IBAN, imiona i nazwiska w każdym przypadku, adresy, telefony, e-maile). To pseudonimizacja, nie anonimizacja w rozumieniu RODO.",
+  "author": { "name": "Kasia Bernad" },
+  "repository": { "type": "git", "url": "https://github.com/kasiabernad/anonimizator-claude" },
+  "homepage": "https://github.com/kasiabernad/anonimizator-claude",
+  "license": "MIT",
+  "keywords": ["rodo", "anonimizacja", "pseudonimizacja", "dane osobowe", "polski"],
+  "server": {
+    "type": "uv",
+    "entry_point": "lib/serwer_mcp.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "lib/serwer_mcp.py"]
+    }
+  },
+  "tools": [
+    { "name": "otworz_folder_na_dokumenty", "description": "Otwiera folder, do którego wrzucasz dokumenty z danymi." },
+    { "name": "anonimizuj_dokumenty", "description": "Zamienia dane osobowe w dokumentach z folderu na tokeny i daje asystentowi tylko tę wersję." },
+    { "name": "zapisz_z_prawdziwymi_danymi", "description": "Podstawia prawdziwe dane w gotowym tekście i zapisuje plik na twoim dysku." }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "python": ">=3.11" }
+  }
+}
