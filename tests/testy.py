@@ -162,6 +162,40 @@ def main() -> None:
               {"command": f"cat {git_bash}/Anonimizator/.klucze/a.json"}, domyslna)
         straz("Windows: blokuje dir /s po dysku C:", 2, "PowerShell", {"command": "cmd /c dir /s C:\\"}, domyslna)
 
+    print("== Codex")
+    straz("Codex: blokuje cat podane jako lista", 2, "Bash",
+          {"command": ["bash", "-lc", f"cat '{posix(baza)}/.klucze/a.json'"]})
+    straz("Codex: blokuje narzędzie shell", 2, "shell", {"command": ["ls", posix(baza / "oryginaly")]})
+    straz("Codex: blokuje łatkę pliku w bazie", 2, "apply_patch",
+          {"command": f"*** Begin Patch\n*** Update File: {posix(baza)}/oryginaly/x.txt\n*** End Patch"})
+    straz("Codex: przepuszcza łatkę w projekcie", 0, "apply_patch",
+          {"command": "*** Begin Patch\n*** Add File: odpowiedz.md\n+Droga <OSOBA_1:wołacz>\n*** End Patch"})
+    straz("Codex: przepuszcza anonimizuj z pełną ścieżką", 0, "Bash",
+          {"command": ["bash", "-lc", 'bash "$HOME/.anonimizator/bin/anonimizuj"']})
+    straz("Codex: przepuszcza odanonimizuj z pełną ścieżką", 0, "Bash",
+          {"command": 'bash "$HOME/.anonimizator/bin/odanonimizuj" odpowiedz.md --otworz'})
+
+    dom_codex = tmp / "dom"
+    dom_codex.mkdir()
+    (dom_codex / ".codex").mkdir()
+    (dom_codex / ".codex" / "hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": []}]}}), encoding="utf-8")
+    ei = dict(env, HOME=posix(dom_codex), ANONIMIZATOR_DIR=posix(tmp / "baza-codex"))
+    ei.pop("CODEX_HOME", None)
+    if "ANONIMIZATOR_PYTHON" not in ei:
+        ei["ANONIMIZATOR_PYTHON"] = py
+    for _ in range(2):  # dwa razy: instalacja ma się dać powtórzyć bez dublowania hooka
+        w = subprocess.run([BASH, posix(REPO / "codex/instaluj.sh")], env=ei, input="",
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    ok(w.returncode == 0, f"instalator Codexa kończy się kodem 0 (jest {w.returncode})")
+    if w.returncode != 0:
+        print(w.stdout, w.stderr)
+    hooki = json.loads((dom_codex / ".codex" / "hooks.json").read_text(encoding="utf-8"))
+    pre = hooki["hooks"].get("PreToolUse", [])
+    ok(len(pre) == 1 and "straznik.sh" in pre[0]["hooks"][0]["command"] and "Stop" in hooki["hooks"],
+       "hooks.json: jeden strażnik, istniejące hooki zachowane")
+    ok((dom_codex / ".agents/skills/anonimizacja/SKILL.md").exists(), "skill w ~/.agents/skills")
+    ok((tmp / "baza-codex" / "do-anonimizacji").is_dir(), "folder do-anonimizacji utworzony")
+
     print("== tryb dla czatów (ChatGPT, Gemini...)")
     schowek = tmp / "schowek.txt"
     ec = dict(env, ANONIMIZATOR_SCHOWEK_PLIK=str(schowek), ANONIMIZATOR_NIE_OTWIERAJ="1",

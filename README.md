@@ -4,9 +4,10 @@ Narzędzie, które **lokalnie** pseudonimizuje polskie dokumenty, zanim zobaczy 
 
 - **[Z dowolnym czatem](#chatgpt-gemini-i-inne-czaty)** (ChatGPT, Gemini, Copilot, Claude.ai, Le Chat…): dwa pliki do dwukliku, Anonimizuj i Odanonimizuj, a tekst przenosisz przez schowek.
 - **[Jako wtyczka do Claude Code](#instalacja-w-claude-code)**: Claude sam anonimizuje pliki, a strażnik nie pozwala mu zajrzeć do oryginałów.
+- **[W Codexie](#codex-aplikacja-chatgpt-na-komputer)** (aplikacja ChatGPT na komputer i Codex CLI): tak samo jak w Claude Code, ze skillem i strażnikiem.
 
 - **Silnik:** [polanon](https://github.com/boromat/polanon) (MIT). Działa offline i bez dużego modelu AI. Rozpoznaje PESEL, NIP, REGON, IBAN i numer dowodu (ze sprawdzaniem sum kontrolnych), imiona i nazwiska **w każdym przypadku**, adresy, kody pocztowe, telefony, e-maile i firmy.
-- **Strażnik (tylko Claude Code):** hook, który nie pozwala Claude'owi czytać, przeszukiwać ani listować folderu z oryginałami.
+- **Strażnik (Claude Code i Codex):** hook, który nie pozwala Claude'owi czytać, przeszukiwać ani listować folderu z oryginałami.
 - **Formaty:** .docx, .xlsx, .pdf (z warstwą tekstową), .txt, .md, .csv, .tsv, .json, .html.
 
 ```
@@ -36,6 +37,28 @@ Czat w przeglądarce nie może uruchomić programu na twoim komputerze, więc an
 Zamiast wklejać tekst, możesz załączyć do czatu pliki `dokument-N` z folderu `Anonimizator/zanonimizowane`. Wtedy wklej mu też pierwszy akapit z `DO-WKLEJENIA.txt`: to instrukcja, żeby nie zmieniał tokenów.
 
 Na Linuksie: `python3 lib/uruchom.py anonimizuj` i `python3 lib/uruchom.py odanonimizuj` (schowek przez `wl-copy` albo `xclip`).
+
+## Codex (aplikacja ChatGPT na komputer)
+
+Codex ma dostęp do terminala i plików, tak jak Claude Code, więc działa tu ta sama wersja: skill mówi Codexowi, jak anonimizować, a strażnik (hook) nie pozwala mu zajrzeć do oryginałów. Wklej Codexowi:
+
+```
+Zainstaluj mi anonimizator dokumentów z https://github.com/kasiabernad/anonimizator-claude:
+1. Sprawdź, czy mam git i Pythona 3.11 lub nowszego (na macOS systemowy python3 to 3.9 i jest za stary), a na Windowsie także Git for Windows (Git Bash). Jeśli czegoś brakuje, zapytaj mnie, czy to zainstalować: na macOS przez Homebrew (brew install python@3.12), na Windowsie przez winget (winget install Python.Python.3.12, winget install Git.Git). Instaluj dopiero po mojej zgodzie.
+2. Pobierz program: git clone https://github.com/kasiabernad/anonimizator-claude ~/.anonimizator (jeśli folder już jest: git -C ~/.anonimizator pull).
+3. Uruchom: bash ~/.anonimizator/codex/instaluj.sh
+4. Powiedz mi, czy się udało, i przypomnij, że muszę uruchomić Codex ponownie i zatwierdzić nowy hook.
+Od teraz, gdy pracuję na plikach z danymi osobowymi, używaj skilla anonimizacja: ja wrzucam pliki do ~/Anonimizator/do-anonimizacji, ty pracujesz tylko na wersji z tokenami. Jeśli wkleję dane do czatu, zwróć mi uwagę.
+```
+
+Instalator:
+- dodaje skill do `~/.agents/skills/anonimizacja`;
+- dopisuje strażnika do `~/.codex/hooks.json` (pozostałe hooki zostają);
+- tworzy folder `~/Anonimizator/do-anonimizacji` i instaluje silnik polanon.
+
+Codex wymaga, żeby nowy hook zatwierdzić, zanim zacznie działać (w Codex CLI: polecenie `/hooks`). Polecenia anonimizatora zapisują pliki w `~/Anonimizator`, poza folderem roboczym, więc Codex poprosi o zgodę na ich wykonanie poza sandboxem. Aktualizacja: `git -C ~/.anonimizator pull`. Odinstalowanie: usuń `~/.agents/skills/anonimizacja` i wpis ze `straznik.sh` z `~/.codex/hooks.json`.
+
+Uwaga: wersję dla Codexa sprawdziłam testami strażnika i instalatora, ale nie w działającym Codexie. Format danych, które Codex przekazuje hookom, opisałam na podstawie dokumentacji.
 
 ## Instalacja w Claude Code
 

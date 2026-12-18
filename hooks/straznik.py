@@ -169,9 +169,15 @@ def main() -> None:
     wejscie = dane.get("tool_input", {}) or {}
     cwd = dane.get("cwd") or os.getcwd()
 
-    if narzedzie in ("Bash", "Monitor", "PowerShell"):
-        sprawdz_polecenie(str(wejscie.get("command", "")), cwd)
-        sys.exit(0)
+    polecenie = wejscie.get("command")
+    if isinstance(polecenie, list):  # Codex podaje polecenie jako listę, np. ["bash", "-lc", "..."]
+        polecenie = " ".join(str(c) for c in polecenie)
+    if narzedzie in ("Bash", "Monitor", "PowerShell", "shell", "local_shell", "exec_command") or (
+        isinstance(polecenie, str) and narzedzie not in ("apply_patch",)
+    ):
+        sprawdz_polecenie(str(polecenie or ""), cwd)
+        if narzedzie in ("Bash", "Monitor", "PowerShell"):
+            sys.exit(0)
 
     if narzedzie in ("Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "NotebookRead"):
         sciezka = wejscie.get("file_path") or wejscie.get("notebook_path") or ""
@@ -187,6 +193,9 @@ def main() -> None:
             if (narzedzie == "Glob" or pole == "glob") and tekst_wskazuje_baze(str(wejscie.get(pole, ""))):
                 zablokuj()
         sys.exit(0)
+
+    if narzedzie == "apply_patch" and w_bazie(rozwin(cwd, cwd)):  # Codex: ścieżki względne
+        zablokuj()
 
     # Każde inne narzędzie: zablokuj, jeśli w argumentach pada ścieżka bazy.
     if tekst_wskazuje_baze(json.dumps(wejscie, ensure_ascii=False)):
