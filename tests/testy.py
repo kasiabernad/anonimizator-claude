@@ -104,11 +104,12 @@ def main() -> None:
         baza / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python"))
     subprocess.run([py, "-c", "import docx; d=docx.Document(); "
                     "d.add_paragraph('Dziękuję <OSOBA_1:celownik>, NIP <NIP_1>.'); d.save('odp.docx')"],
-                   cwd=projekt, check=True)
-    uruchom("bin/odanonimizuj", "odp.docx", cwd=projekt, env=env)
+                   cwd=projekt, env=env, check=True)
+    w = uruchom("bin/odanonimizuj", "odp.docx", cwd=projekt, env=env)
+    ok(w.returncode == 0, f"odanonimizuj .docx kod {w.returncode}")
     w = subprocess.run([py, "-c", "import docx,sys; print(docx.Document(sys.argv[1]).paragraphs[0].text)",
                         str(baza / "odanonimizowane" / sesja / "odp.docx")],
-                       capture_output=True, text=True, encoding="utf-8")
+                       capture_output=True, text=True, encoding="utf-8", env=env)
     ok("Annie Kowalczyk" in w.stdout and "1234563218" in w.stdout, "przywracanie w .docx")
 
     print("== strażnik")
