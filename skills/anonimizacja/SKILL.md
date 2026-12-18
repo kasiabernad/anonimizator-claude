@@ -62,4 +62,4 @@ Polecenie samo dobierze klucz z ostatniej sesji (albo z folderu `zanonimizowane/
 
 ## Czego to nie załatwia
 
-To pseudonimizacja, nie anonimizacja w rozumieniu RODO: klucz pozwala odtworzyć dane, więc nadal są to dane osobowe, tylko lepiej chronione. Treść dokumentu (np. opis przeciwwskazań zdrowotnych) zostaje bez zmian. Jeśli dokument zawiera dane o zdrowiu, zwróć na to uwagę użytkownika.
+To pseudonimizacja, nie anonimizacja: dla użytkownika, który ma klucz, to nadal dane osobowe. Po wyroku TSUE C-413/23 P (4.09.2025) dla odbiorcy bez klucza (np. dostawcy modelu) mogą nimi nie być, ale tylko wtedy, gdy nic nie zostało przeoczone i kontekst nie wskazuje osoby. Jeśli użytkownik pyta o RODO, przedstaw obie strony, poleć plan z umową powierzenia (DPA) jako bezpieczniejszy wariant i zaznacz, że to nie porada prawna. Treść dokumentu (np. opis przeciwwskazań zdrowotnych) zostaje bez zmian. Jeśli dokument zawiera dane o zdrowiu, zwróć na to uwagę użytkownika.
